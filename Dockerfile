@@ -61,5 +61,5 @@ WORKDIR /srv
 
 EXPOSE 4096
 
-ENTRYPOINT ["opencode"]
+ENTRYPOINT ["/bin/sh", "-ec", ": \"${OPENCODE_PASSWORD:?must be set and non-empty}\"; exec /opt/runtime/node_modules/.bin/opencode \"$@\"", "--"]
 CMD ["serve", "--hostname", "0.0.0.0", "--port", "4096"]
