@@ -1,6 +1,6 @@
 [project]
 name = "opencode-runtime"
-version = "0.0.0"
+version = "1.0.0rc1"
 requires-python = ">=3.13,<3.14"
 dependencies = [
     "codebase-memory-mcp==0.12.1",
