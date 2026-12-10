@@ -6,6 +6,7 @@ FROM node:26.14.0-slim
 
 ARG DEBIAN_FRONTEND=noninteractive
 
+# Install system packages including Python (version provided by the base image).
 RUN apt-get update && \
     apt-get install -y --no-install-recommends \
         bash \
@@ -15,41 +16,34 @@ RUN apt-get update && \
         git \
         jq \
         make \
+        python-is-python3 \
+        python3 \
+        python3-venv \
         ripgrep && \
     rm -rf /var/lib/apt/lists/*
 
+# Place uv/uvx in a standard system location.
+COPY --from=uv /uv /uvx /usr/local/bin/
+
+ENV NPM_CONFIG_PREFIX=/home/node/.local
+ENV PATH="/home/node/bin:/home/node/.local/bin:/opt/runtime/venv/bin:/opt/runtime/node_modules/.bin:${PATH}"
+
 WORKDIR /opt/runtime
 
-COPY --from=uv /uv /uvx /opt/runtime/bin/
-
-ENV PATH="/home/node/bin:/home/node/.local/bin:/opt/runtime/bin:/opt/runtime/.venv/bin:/opt/runtime/node_modules/.bin:${PATH}"
-
+# Install npm dependencies from manifests/lockfile (kept extensible for future deps).
 RUN --mount=type=bind,source=package.json,target=package.json \
     --mount=type=bind,source=package-lock.json,target=package-lock.json \
     --mount=type=cache,target=/root/.npm \
     npm ci --omit=dev
 
+# Install Python dependencies from manifests/lockfile into /opt/runtime/venv.
+# Uses the system Python; works even when the dependency list is empty.
 RUN --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
     --mount=type=bind,source=uv.lock,target=uv.lock \
-    --mount=type=bind,source=.python-version,target=.python-version \
     --mount=type=cache,target=/root/.cache/uv \
-    UV_PYTHON_INSTALL_DIR=/opt/runtime/python \
     UV_LINK_MODE=copy \
-    uv sync --locked --no-dev --no-install-project
-
-# Materialize the native MCP runtime at build time; bypass the lazy Python launcher.
-RUN set -eux; \
-    export XDG_CACHE_HOME="$(mktemp -d)"; \
-    /opt/runtime/.venv/bin/codebase-memory-mcp --version; \
-    version="$(/opt/runtime/.venv/bin/python -c \
-        'from importlib.metadata import version; print(version("codebase-memory-mcp"))')"; \
-    install -m 0755 \
-        "${XDG_CACHE_HOME}/codebase-memory-mcp/${version}/codebase-memory-mcp" \
-        /opt/runtime/bin/codebase-memory-mcp; \
-    rm -rf "${XDG_CACHE_HOME}"; \
-    /opt/runtime/bin/codebase-memory-mcp --version
-
-ENV NPM_CONFIG_PREFIX=/home/node/.local
+    UV_PROJECT_ENVIRONMENT=/opt/runtime/venv \
+    uv sync --locked --no-dev --no-install-project --python /usr/bin/python3
 
 RUN mkdir -p /home/node/.config/opencode && \
     chown -R node:node /home/node && \
