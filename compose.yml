@@ -1,7 +1,7 @@
 services:
   opencode:
-    build: .
-    restart: unless-stopped
+    image: ghcr.io/disafronov/opencode-runtime:${OPENCODE_RUNTIME_VERSION:-latest}
+    restart: always
     init: true
     read_only: true
     cap_drop:
@@ -46,7 +46,7 @@ services:
 
   code-server:
     image: codercom/code-server:4.149.1
-    restart: unless-stopped
+    restart: always
     working_dir: /srv
 
     ports:
@@ -103,7 +103,7 @@ services:
 
   proxy:
     image: nginx:stable-trixie
-    restart: unless-stopped
+    restart: always
     read_only: true
     security_opt:
       - no-new-privileges:true
