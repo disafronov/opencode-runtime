@@ -12,18 +12,31 @@ Local environment files and configuration secrets are ignored by Git and exclude
 
 ## Git secret
 
-In `.env`, uncomment the relevant entry in `GIT_AUTH_CONFIG` and replace the placeholder with Base64 of `username:PAT`. Generate it without putting the PAT in the shell command history (Bash):
+Create `config/git-auth.conf` from `config/git-auth.conf.example` and make it private (`chmod 600 config/git-auth.conf`). The file is mounted as a Docker Compose file secret (`/run/secrets/git-auth`) only into `config-init` and `proxy`; it is not passed to `opencode` or `code-server`.
+
+Format (one entry per line, lowercase hostname, quoted value, trailing `;`):
+
+```text
+# github.com "Basic BASE64_USERNAME_AND_PAT";
+github.com "Basic <base64>";
+# anonymous upstream:
+# git.example.org "";
+```
+
+Generate the Basic header value without putting the PAT in shell command history (Bash):
 
 ```bash
 read -r -p 'Git username: ' git_user
 read -r -s -p 'Git PAT: ' git_pat; printf '\n'
-printf '%s:%s' "$git_user" "$git_pat" | base64 -w0; printf '\n'
+printf 'Basic %s\n' "$(printf '%s:%s' "$git_user" "$git_pat" | base64 -w0)"
 unset git_user git_pat
 ```
 
-The resulting string is itself a secret. Use separate restricted PATs. Each entry must have a unique lowercase DNS hostname and a quoted Basic header, or an empty quoted value for an explicitly anonymous upstream. Unlisted hosts are not proxied. Remove the old `GIT_AUTH_CONFIG` from `.env` when migrating.
+Use separate restricted PATs. Each entry must have a unique lowercase DNS hostname and either a quoted `Basic ...` header or an empty quoted value for an explicitly anonymous upstream. Unlisted hosts are not proxied.
 
-The network-isolated `config-init` service reads the secret and the read-only templates in `templates/`, then generates Git and Nginx configuration in separate named volumes. Preserve the required substitution markers `@@URLS@@` and `@@LOCATIONS@@`, each exactly once. Credentials are not written to either generated file. Both Git clients mount the generated file directly at `/etc/gitconfig` using read-only volume subpath mounts. Only `config-init` and `proxy` receive the file-based secret. The standard Nginx master reads it as root; its root filesystem is read-only. Old local `config/gitconfig` and `config/git-proxy.conf` are no longer used.
+Migration from the old `GIT_AUTH_CONFIG` mechanism: move entries into `config/git-auth.conf` in this format, remove `GIT_AUTH_CONFIG` from `.env`, and keep the secret file private (`chmod 600`).
+
+The network-isolated `config-init` service reads the secret and the read-only templates in `templates/`, then generates Git and Nginx configuration in separate named volumes. Preserve the required substitution markers `@@URLS@@` and `@@LOCATIONS@@`, each exactly once. Credentials are not written to either generated file. Both Git clients mount the generated file directly at `/etc/gitconfig` using read-only volume subpath mounts. The standard Nginx master reads the secret as root; its root filesystem is read-only. Old local `config/gitconfig` and `config/git-proxy.conf` are no longer used.
 
 ## Start and verify
 
@@ -52,7 +65,7 @@ for service in opencode code-server; do
     docker compose exec "$service" git config --system --list
     docker compose exec "$service" git ls-remote --get-url https://github.com/OWNER/REPO.git
     docker compose exec "$service" git ls-remote https://github.com/OWNER/REPO.git HEAD
-    docker compose exec "$service" sh -c 'test ! -e /run/secrets/git-auth && test -z "${GIT_AUTH_CONFIG+x}"'
+    docker compose exec "$service" sh -c 'test ! -e /run/secrets/git-auth'
 done
 docker compose exec opencode sh -c 'command -v node npm npx python python3 uv uvx opencode'
 docker compose exec opencode sh -c 'python3 --version && python --version && python3 -m venv --help >/dev/null'

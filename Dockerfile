@@ -25,7 +25,6 @@ RUN apt-get update && \
 # Place uv/uvx in a standard system location.
 COPY --from=uv /uv /uvx /usr/local/bin/
 
-ENV NPM_CONFIG_PREFIX=/home/node/.local
 ENV PATH="/home/node/bin:/home/node/.local/bin:/opt/runtime/venv/bin:/opt/runtime/node_modules/.bin:${PATH}"
 
 WORKDIR /opt/runtime
@@ -48,6 +47,8 @@ RUN --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
 RUN mkdir -p /home/node/.config/opencode && \
     chown -R node:node /home/node && \
     chown node:node /srv
+
+ENV NPM_CONFIG_PREFIX=/home/node/.local
 
 USER node
 
