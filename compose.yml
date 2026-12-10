@@ -16,8 +16,13 @@ services:
       - .opencode.env
 
     volumes:
-      - home:/home/node
       - workspace:/srv
+      - opencode-data:/home/node/.local/share/opencode
+      - opencode-state:/home/node/.local/state/opencode
+      - opencode-cache:/home/node/.cache/opencode
+      - opencode-local:/home/node/.local
+      - opencode-npm:/home/node/.npm
+      - opencode-uv-cache:/home/node/.cache/uv
       - type: bind
         source: ./config/opencode
         target: /home/node/.config/opencode
@@ -90,7 +95,12 @@ secrets:
     file: ./config/git-auth.conf
 
 volumes:
-  home:
   workspace:
   code-server-home:
   git-config:
+  opencode-data:
+  opencode-state:
+  opencode-cache:
+  opencode-local:
+  opencode-npm:
+  opencode-uv-cache:
