@@ -22,7 +22,7 @@ Local environment files and configuration secrets are ignored by Git and exclude
 
 ## Git secret
 
-Create `config/git-auth.conf` from `config/git-auth.conf.example` and make it private (`chmod 600 config/git-auth.conf`). The file is mounted as a Docker Compose file secret (`/run/secrets/git-auth`) only into `config-init` and `proxy`; it is not passed to `opencode` or `code-server`.
+Create `config/git-auth.conf` from `config/git-auth.conf.example` and make it private (`chmod 600 config/git-auth.conf`). The file is mounted as a Docker Compose file secret (`/run/secrets/git-auth`) only into `proxy`; it is not passed to `opencode` or `code-server`.
 
 Format (one entry per line, lowercase hostname, quoted value, trailing `;`):
 
@@ -46,11 +46,13 @@ Use separate restricted PATs. Each entry must have a unique lowercase DNS hostna
 
 Migration from the old `GIT_AUTH_CONFIG` mechanism: move entries into `config/git-auth.conf` in this format, remove `GIT_AUTH_CONFIG` from `.env`, and keep the secret file private (`chmod 600`).
 
-The network-isolated `config-init` service reads the secret and the read-only templates in `templates/`, then generates Git and Nginx configuration in separate named volumes. Preserve the required substitution markers `@@URLS@@` and `@@LOCATIONS@@`, each exactly once. Credentials are not written to either generated file. Both Git clients mount the generated file directly at `/etc/gitconfig` using read-only volume subpath mounts. The standard Nginx master reads the secret as root; its root filesystem is read-only. Old local `config/gitconfig` and `config/git-proxy.conf` are no longer used.
+The `proxy` service runs the published Kleidophoros image. At container startup it reads `/run/secrets/git-auth` and generates `/srv/gitconfig` (Git `insteadOf` rewrites) and Nginx config. The existing `git-config` volume is mounted at `/srv`; `opencode` and `code-server` mount the generated file read-only at `/etc/gitconfig` via a volume subpath. The proxy root filesystem is read-only; `/run` and `/var/cache/nginx` are tmpfs. No separate init container is used.
 
 ## Start and verify
 
-Git Smart HTTP is served internally at `http://proxy:8080/git/<hostname>/...`. Canonical Git remotes stay unchanged; system Git configuration rewrites supported upstream URLs automatically. When migrating from the former `git-proxy` service, stop the old stack with `docker compose down --remove-orphans` (without `-v`) and start the new stack to remove the old proxy and remount the generated Git configuration.
+Git Smart HTTP is served internally at `http://proxy:8080/git/<hostname>/...`. Canonical Git remotes stay unchanged; system Git configuration rewrites supported upstream URLs automatically.
+
+Initial start (also works with an empty `git-config` volume):
 
 ```sh
 docker compose config --quiet
@@ -62,11 +64,12 @@ docker compose exec proxy stat -c '%u:%g %a' /run/secrets/git-auth
 
 For a rootful Docker Engine, use a private host secret (mode 0600). File-based Compose secrets retain host ownership and mode.
 
-After changing the secret or templates, stop the consumers and recreate the init service and consumers so both configurations are regenerated before they start:
+`opencode` and `code-server` wait for the `proxy` healthcheck (`service_healthy`), which confirms the proxy is listening and `/srv/gitconfig` was generated.
+
+After changing `config/git-auth.conf`, recreate the proxy so configuration is regenerated. Because Kleidophoros atomically replaces `/srv/gitconfig`, clients may keep the old file through an existing `/etc/gitconfig` file subpath mount; recreate clients as well:
 
 ```sh
-docker compose stop opencode code-server proxy
-docker compose up -d --force-recreate config-init proxy opencode code-server
+docker compose up -d --force-recreate proxy opencode code-server
 ```
 
 OpenCode: http://127.0.0.1:4096 (username `opencode`, password `OPENCODE_PASSWORD`). Native pairing/session tokens remain enabled. code-server: http://127.0.0.1:8080 (password `PASSWORD`). Both ports default to loopback; use TLS and appropriate external access controls for remote access.
@@ -125,7 +128,7 @@ The compatible system Python is used when it satisfies package requirements, so 
 
 ## Scope
 
-- `opencode` uses the published GHCR image (`ghcr.io/disafronov/opencode-runtime`). By default it follows `latest` (stable releases); set `OPENCODE_RUNTIME_VERSION` in `.env` to pin a specific stable or prerelease version. The init job, code-server and Nginx use pinned upstream image tags maintained by Dependabot. `opencode-runtime` is intentionally excluded from Dependabot docker-compose updates to avoid a release/update loop.
+- `opencode` uses the published GHCR image (`ghcr.io/disafronov/opencode-runtime`). By default it follows `latest` (stable releases); set `OPENCODE_RUNTIME_VERSION` in `.env` to pin a specific stable or prerelease version. The Git proxy (`ghcr.io/disafronov/kleidophoros`) and code-server use pinned upstream image tags maintained by Dependabot. `opencode-runtime` is intentionally excluded from Dependabot docker-compose updates to avoid a release/update loop.
 - OpenCode has a separate home, no SSH client installed explicitly, read-only root, dropped capabilities and executable `/tmp`. code-server has its own home and a shared `/srv` workspace; no additional hardening is imposed on it. Do not share trusted credentials through the workspace.
 - The proxy does not publish a host port; any client able to reach it can use its Git permissions. `insteadOf` is routing convenience, not a security boundary. Direct egress is not blocked; Git branch restrictions belong at the upstream. Git Smart HTTP only; no REST API, Git LFS or arbitrary upstream routing.
 - Docker is required for deployment and runtime verification. Image build is a developer/CI workflow (see `Dockerfile` and the GitHub Actions workflow). Do not print the actual secret or use `nginx -T` on a live instance when sharing diagnostic output.

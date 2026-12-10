@@ -36,10 +36,8 @@ services:
       - /tmp:rw,exec,nosuid,nodev,mode=1777
 
     depends_on:
-      config-init:
-        condition: service_completed_successfully
       proxy:
-        condition: service_started
+        condition: service_healthy
 
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -67,65 +65,25 @@ services:
           nocopy: true
 
     depends_on:
-      config-init:
-        condition: service_completed_successfully
       proxy:
-        condition: service_started
-
-  config-init:
-    image: python:3.13.18-slim
-    restart: "no"
-    read_only: true
-    network_mode: none
-    security_opt:
-      - no-new-privileges:true
-
-    command: ["python", "/scripts/generate-config.py"]
-
-    volumes:
-      - type: bind
-        source: ./scripts
-        target: /scripts
-        read_only: true
-        bind:
-          create_host_path: false
-      - type: bind
-        source: ./templates
-        target: /templates
-        read_only: true
-        bind:
-          create_host_path: false
-      - git-config:/out/git
-      - nginx-config:/out/nginx
-
-    secrets:
-      - git-auth
+        condition: service_healthy
 
   proxy:
-    image: nginx:1.31.0-trixie
+    image: ghcr.io/disafronov/kleidophoros:1.1.0
     restart: always
     read_only: true
     security_opt:
       - no-new-privileges:true
 
     volumes:
-      - type: volume
-        source: nginx-config
-        target: /etc/nginx/conf.d
-        read_only: true
-        volume:
-          nocopy: true
+      - git-config:/srv
 
     secrets:
       - git-auth
 
     tmpfs:
+      - /run
       - /var/cache/nginx
-      - /var/run
-
-    depends_on:
-      config-init:
-        condition: service_completed_successfully
 
 secrets:
   git-auth:
@@ -136,4 +94,3 @@ volumes:
   workspace:
   code-server-home:
   git-config:
-  nginx-config:
