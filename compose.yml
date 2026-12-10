@@ -1,0 +1,101 @@
+services:
+  opencode:
+    build: .
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+    ports:
+      - "${OPENCODE_BIND_ADDRESS:-127.0.0.1}:${OPENCODE_PORT:-4096}:4096"
+
+    env_file:
+      - .env.opencode
+
+    volumes:
+      - home:/home/node
+      - workspace:/srv
+      - type: bind
+        source: ./config/opencode.jsonc
+        target: /home/node/.config/opencode/opencode.jsonc
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./config/dcp.jsonc
+        target: /home/node/.config/opencode/dcp.jsonc
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./config/gitconfig
+        target: /etc/gitconfig
+        read_only: true
+        bind:
+          create_host_path: false
+
+    tmpfs:
+      - /tmp:rw,exec,nosuid,nodev,mode=1777
+
+    depends_on:
+      - git-proxy
+
+  code-server:
+    image: codercom/code-server:4.149.1
+    restart: unless-stopped
+    working_dir: /srv
+    command: ["--auth", "password"]
+
+    ports:
+      - "${CODE_SERVER_BIND_ADDRESS:-127.0.0.1}:${CODE_SERVER_PORT:-8080}:8080"
+
+    env_file:
+      - .env.code-server
+
+    volumes:
+      - code-server-home:/home/coder
+      - workspace:/srv
+      - type: bind
+        source: ./config/gitconfig
+        target: /etc/gitconfig
+        read_only: true
+        bind:
+          create_host_path: false
+
+    depends_on:
+      - git-proxy
+
+  git-proxy:
+    image: nginx/nginx-unprivileged:stable-trixie
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+
+    volumes:
+      - type: bind
+        source: ./config/git-proxy.conf
+        target: /etc/nginx/conf.d/default.conf
+        read_only: true
+        bind:
+          create_host_path: false
+
+    secrets:
+      - source: git-auth
+        uid: "101"
+        gid: "101"
+        mode: 0400
+
+    tmpfs:
+      - /tmp:mode=1777
+
+secrets:
+  git-auth:
+    environment: GIT_AUTH_CONFIG
+
+volumes:
+  home:
+  workspace:
+  code-server-home:
