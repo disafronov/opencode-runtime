@@ -54,14 +54,54 @@ for service in opencode code-server; do
     docker compose exec "$service" git ls-remote https://github.com/OWNER/REPO.git HEAD
     docker compose exec "$service" sh -c 'test ! -e /run/secrets/git-auth && test -z "${GIT_AUTH_CONFIG+x}"'
 done
-docker compose exec opencode sh -c 'command -v codebase-memory-mcp && codebase-memory-mcp --version'
+docker compose exec opencode sh -c 'command -v node npm npx python python3 uv uvx opencode'
+docker compose exec opencode sh -c 'python3 --version && python --version && python3 -m venv --help >/dev/null'
 ```
 
-The MCP command should resolve to `/opt/runtime/bin/codebase-memory-mcp`. The application config must invoke that command, not the lazy Python wrapper by absolute path or `uvx`.
+## Runtime image
+
+The image provides a generic OpenCode runtime, not a fixed MCP/plugin bundle.
+
+- System packages (including `python3`, `python3-venv`, and the `python` command) are installed via the base image package manager.
+- `uv` and `uvx` are installed in `/usr/local/bin`.
+- npm dependencies are installed at build time into `/opt/runtime/node_modules` from `package.json`/`package-lock.json`.
+- Python dependencies are installed at build time into `/opt/runtime/venv` from `pyproject.toml`/`uv.lock` using the system Python (`UV_PROJECT_ENVIRONMENT=/opt/runtime/venv uv sync --locked --no-dev --no-install-project --python /usr/bin/python3`). The mechanism remains usable when the dependency list is empty.
+- User-installed tools remain available through `/home/node/bin` and `/home/node/.local/bin` (`NPM_CONFIG_PREFIX=/home/node/.local`).
+
+## MCP servers and plugins
+
+Specific MCP servers and plugins are defined by OpenCode configuration, not by the image. Local MCP servers can be started with standard OpenCode local MCP configuration using `uvx` or `npx`. Package downloads happen on demand and use writable caches in the existing home volume; no writes to system directories are required.
+
+Examples (previously baked servers, run via `uvx`):
+
+```jsonc
+"mcp": {
+  "servers": {
+    "codebase-memory": {
+      "type": "local",
+      "command": ["uvx", "--from", "codebase-memory-mcp==0.12.1", "codebase-memory-mcp"],
+      "disabled": false
+    },
+    "memoir": {
+      "type": "local",
+      "command": ["uvx", "--from", "memoir-ai[mcp]==0.2.9", "memoir-mcp"],
+      "disabled": false
+    }
+  }
+}
+```
+
+The compatible system Python is used when it satisfies package requirements, so no interpreter re-download is expected for compatible packages. If a package requires a different Python version, `uv` may download it into its standard user cache under the home volume. On first cold start `uvx` downloads packages (and Codebase Memory MCP downloads its native binary); warm starts reuse caches.
+
+## Migration
+
+- Rebuild the image: `docker compose up -d --build`.
+- Update existing OpenCode configs that reference the old baked binary or `/opt/runtime/bin/codebase-memory-mcp` to a standard local MCP command (see examples above). Keep the existing `home` volume to preserve caches and OpenCode-installed plugins.
+- If OpenCode configuration changed, recreate the `opencode` service. Preserve `home` and `workspace` volumes; do not run `docker compose down -v`.
 
 ## Scope
 
 - Only OpenCode is built locally. The init job, code-server and Nginx use upstream images.
 - OpenCode has a separate home, no SSH client installed explicitly, read-only root, dropped capabilities and executable `/tmp`. code-server has its own home and a shared `/srv` workspace; no additional hardening is imposed on it. Do not share trusted credentials through the workspace.
 - The proxy does not publish a host port; any client able to reach it can use its Git permissions. `insteadOf` is routing convenience, not a security boundary. Direct egress is not blocked; Git branch restrictions belong at the upstream. Git Smart HTTP only; no REST API, Git LFS or arbitrary upstream routing.
-- Docker Compose runtime, live GitHub/GitLab authentication and the actual image builds were not tested in the authoring environment. Do not print the actual secret or use `nginx -T` on a live instance when sharing diagnostic output.
+- Docker is required for image build and runtime verification. Do not print the actual secret or use `nginx -T` on a live instance when sharing diagnostic output.

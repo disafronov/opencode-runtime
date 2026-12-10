@@ -2,10 +2,7 @@
 name = "opencode-runtime"
 version = "1.0.0rc1"
 requires-python = ">=3.13,<3.14"
-dependencies = [
-    "codebase-memory-mcp==0.12.1",
-    "memoir-ai[mcp]==0.2.9",
-]
+dependencies = []
 
 [tool.uv]
 package = false
