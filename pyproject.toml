@@ -1,6 +1,6 @@
 [project]
 name = "opencode-runtime"
-version = "1.0.0rc2"
+version = "1.0.0"
 requires-python = ">=3.13,<3.14"
 dependencies = []
 
