@@ -6,7 +6,7 @@ Keep your existing `config/opencode.jsonc` and `config/dcp.jsonc`. Preserve the 
 
 ## Environment
 
-Create `.env`, `.env.opencode` and `.env.code-server` from the corresponding examples, merging existing values instead of overwriting them. Make them private (`chmod 600`). Set unique nonempty passwords in the two service files. Move the existing OpenCode-specific environment variables from `.env` into `.env.opencode`. Do not put Git PATs into either service env file.
+Create `.env`, `.opencode.env` and `.code-server.env` from the corresponding examples (`.env.example`, `.opencode.env.example`, `.code-server.env.example`), merging existing values instead of overwriting them. Make them private (`chmod 600`). Set unique nonempty passwords in the two service files. Move the existing OpenCode-specific environment variables from `.env` into `.opencode.env`. Do not put Git PATs into either service env file.
 
 Local environment files and configuration secrets are ignored by Git and excluded from the build context.
 
