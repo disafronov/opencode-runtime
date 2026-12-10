@@ -36,7 +36,7 @@ services:
       - /tmp:rw,exec,nosuid,nodev,mode=1777
 
     depends_on:
-      proxy:
+      kleidophoros:
         condition: service_healthy
 
     extra_hosts:
@@ -65,11 +65,11 @@ services:
           nocopy: true
 
     depends_on:
-      proxy:
+      kleidophoros:
         condition: service_healthy
 
-  proxy:
-    image: ghcr.io/disafronov/kleidophoros:1.1.0
+  kleidophoros:
+    image: ghcr.io/disafronov/kleidophoros:2.0.0
     restart: always
     read_only: true
     security_opt:

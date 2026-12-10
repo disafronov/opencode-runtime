@@ -22,7 +22,7 @@ Local environment files and configuration secrets are ignored by Git and exclude
 
 ## Git secret
 
-Create `config/git-auth.conf` from `config/git-auth.conf.example` and make it private (`chmod 600 config/git-auth.conf`). The file is mounted as a Docker Compose file secret (`/run/secrets/git-auth`) only into `proxy`; it is not passed to `opencode` or `code-server`.
+Create `config/git-auth.conf` from `config/git-auth.conf.example` and make it private (`chmod 600 config/git-auth.conf`). The file is mounted as a Docker Compose file secret (`/run/secrets/git-auth`) only into `kleidophoros`; it is not passed to `opencode` or `code-server`.
 
 Format (one entry per line, lowercase hostname, quoted value, trailing `;`):
 
@@ -46,11 +46,13 @@ Use separate restricted PATs. Each entry must have a unique lowercase DNS hostna
 
 Migration from the old `GIT_AUTH_CONFIG` mechanism: move entries into `config/git-auth.conf` in this format, remove `GIT_AUTH_CONFIG` from `.env`, and keep the secret file private (`chmod 600`).
 
-The `proxy` service runs the published Kleidophoros image. At container startup it reads `/run/secrets/git-auth` and generates `/srv/gitconfig` (Git `insteadOf` rewrites) and Nginx config. The existing `git-config` volume is mounted at `/srv`; `opencode` and `code-server` mount the generated file read-only at `/etc/gitconfig` via a volume subpath. The proxy root filesystem is read-only; `/run` and `/var/cache/nginx` are tmpfs. No separate init container is used.
+The `kleidophoros` service runs the published Kleidophoros image. At container startup it reads `/run/secrets/git-auth` and generates `/srv/gitconfig` (Git `insteadOf` rewrites) and Nginx config. The existing `git-config` volume is mounted at `/srv`; `opencode` and `code-server` mount the generated file read-only at `/etc/gitconfig` via a volume subpath. The proxy root filesystem is read-only; `/run` and `/var/cache/nginx` are tmpfs. No separate init container is used.
 
 ## Start and verify
 
-Git Smart HTTP is served internally at `http://proxy:8080/git/<hostname>/...`. Canonical Git remotes stay unchanged; system Git configuration rewrites supported upstream URLs automatically.
+When upgrading from the former `proxy` service, run `docker compose up -d --remove-orphans --force-recreate` to remove the old container and refresh client Git configuration. Preserve the existing named volumes.
+
+Git Smart HTTP is served internally at `http://kleidophoros:8080/git/<hostname>/...`. Canonical Git remotes stay unchanged; system Git configuration rewrites supported upstream URLs automatically.
 
 Initial start (also works with an empty `git-config` volume):
 
@@ -58,18 +60,18 @@ Initial start (also works with an empty `git-config` volume):
 docker compose config --quiet
 docker compose pull
 docker compose up -d
-docker compose exec proxy nginx -t
-docker compose exec proxy stat -c '%u:%g %a' /run/secrets/git-auth
+docker compose exec kleidophoros nginx -t
+docker compose exec kleidophoros stat -c '%u:%g %a' /run/secrets/git-auth
 ```
 
 For a rootful Docker Engine, use a private host secret (mode 0600). File-based Compose secrets retain host ownership and mode.
 
-`opencode` and `code-server` wait for the `proxy` healthcheck (`service_healthy`), which confirms the proxy is listening and `/srv/gitconfig` was generated.
+`opencode` and `code-server` wait for the `kleidophoros` healthcheck (`service_healthy`), which confirms the proxy is listening and `/srv/gitconfig` was generated.
 
 After changing `config/git-auth.conf`, recreate the proxy so configuration is regenerated. Because Kleidophoros atomically replaces `/srv/gitconfig`, clients may keep the old file through an existing `/etc/gitconfig` file subpath mount; recreate clients as well:
 
 ```sh
-docker compose up -d --force-recreate proxy opencode code-server
+docker compose up -d --force-recreate kleidophoros opencode code-server
 ```
 
 OpenCode: http://127.0.0.1:4096 (username `opencode`, password `OPENCODE_PASSWORD`). Native pairing/session tokens remain enabled. code-server: http://127.0.0.1:8080 (password `PASSWORD`). Both ports default to loopback; use TLS and appropriate external access controls for remote access.
