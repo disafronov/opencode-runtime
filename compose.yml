@@ -80,6 +80,7 @@ services:
 
     secrets:
       - git-auth
+      - mcp-auth
 
     tmpfs:
       - /run
@@ -88,6 +89,8 @@ services:
 secrets:
   git-auth:
     file: ./config/git-auth.conf
+  mcp-auth:
+    file: ./config/mcp-auth.json
 
 volumes:
   workspace:

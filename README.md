@@ -46,11 +46,34 @@ Use separate restricted PATs. Each entry must have a unique lowercase DNS hostna
 
 Migration from the old `GIT_AUTH_CONFIG` mechanism: move entries into `config/git-auth.conf` in this format, remove `GIT_AUTH_CONFIG` from `.env`, and keep the secret file private (`chmod 600`).
 
-The `kleidophoros` service runs the published Kleidophoros image. At container startup it reads `/run/secrets/git-auth` and generates `/srv/gitconfig` (Git `insteadOf` rewrites) and Nginx config. The existing `git-config` volume is mounted at `/srv`; `opencode` and `code-server` mount the generated file read-only at `/etc/gitconfig` via a volume subpath. The proxy root filesystem is read-only; `/run` and `/var/cache/nginx` are tmpfs. No separate init container is used.
+## MCP secret
+
+Create `config/mcp-auth.json` from `config/mcp-auth.json.example` and make it private (`chmod 600 config/mcp-auth.json`). The file is mounted as a Docker Compose file secret (`/run/secrets/mcp-auth`) only into `kleidophoros`; it is not passed to `opencode` or `code-server`.
+
+The example shows the official GitHub MCP endpoint with a Bearer PAT. Replace it with your own MCP server configuration as needed; do not add MCP servers you do not use.
+
+```json
+{
+  "github": {
+    "url": "https://api.githubcopilot.com/mcp/",
+    "headers": {
+      "Authorization": "Bearer <github-pat>"
+    }
+  }
+}
+```
+
+You can use the same GitHub PAT for Git and GitHub MCP. The formats differ: Git uses a `Basic` value in `config/git-auth.conf` (Base64 of `username:PAT`), while GitHub MCP uses a `Bearer` token in `config/mcp-auth.json`. Keep the PAT restricted and do not put it into `.opencode.env`, `.code-server.env`, or OpenCode config.
+
+Kleidophoros 2.0.0 supports Git-only mode when the `mcp-auth` secret is absent, and MCP-only or combined mode when secrets are present. Invalid provided configuration is an error (including an empty file or an empty JSON object). Because this repository's Compose configuration mounts `mcp-auth` like `git-auth`, provide a valid `config/mcp-auth.json` before starting the stack.
+
+The `kleidophoros` service runs the published Kleidophoros image. At container startup it reads mounted secrets (`/run/secrets/git-auth` and, when present, `/run/secrets/mcp-auth`) and generates `/srv/gitconfig` (Git `insteadOf` rewrites) and Nginx config. The existing `git-config` volume is mounted at `/srv`; `opencode` and `code-server` mount the generated file read-only at `/etc/gitconfig` via a volume subpath. The proxy root filesystem is read-only; `/run` and `/var/cache/nginx` are tmpfs. No separate init container is used.
 
 ## Start and verify
 
 When upgrading from the former `proxy` service, run `docker compose up -d --remove-orphans --force-recreate` to remove the old container and refresh client Git configuration. Preserve the existing named volumes.
+
+For existing deployments, create `config/mcp-auth.json` from `config/mcp-auth.json.example` and make it private (`chmod 600 config/mcp-auth.json`) before recreating services. This preserves the existing named volumes and runtime data; do not run `docker compose down -v` unless you intend to discard persisted runtime data.
 
 Git Smart HTTP is served internally at `http://kleidophoros:8080/git/<hostname>/...`. Canonical Git remotes stay unchanged; system Git configuration rewrites supported upstream URLs automatically.
 
@@ -62,13 +85,14 @@ docker compose pull
 docker compose up -d
 docker compose exec kleidophoros nginx -t
 docker compose exec kleidophoros stat -c '%u:%g %a' /run/secrets/git-auth
+docker compose exec kleidophoros stat -c '%u:%g %a' /run/secrets/mcp-auth
 ```
 
 For a rootful Docker Engine, use a private host secret (mode 0600). File-based Compose secrets retain host ownership and mode.
 
 `opencode` and `code-server` wait for the `kleidophoros` healthcheck (`service_healthy`), which confirms the proxy is listening and `/srv/gitconfig` was generated.
 
-After changing `config/git-auth.conf`, recreate the proxy so configuration is regenerated. Because Kleidophoros atomically replaces `/srv/gitconfig`, clients may keep the old file through an existing `/etc/gitconfig` file subpath mount; recreate clients as well:
+After changing `config/git-auth.conf` or `config/mcp-auth.json`, recreate the proxy so configuration is regenerated. Because Kleidophoros atomically replaces `/srv/gitconfig`, clients may keep the old file through an existing `/etc/gitconfig` file subpath mount; recreate clients as well:
 
 ```sh
 docker compose up -d --force-recreate kleidophoros opencode code-server
@@ -81,10 +105,13 @@ for service in opencode code-server; do
     docker compose exec "$service" git config --system --list
     docker compose exec "$service" git ls-remote --get-url https://github.com/OWNER/REPO.git
     docker compose exec "$service" git ls-remote https://github.com/OWNER/REPO.git HEAD
-    docker compose exec "$service" sh -c 'test ! -e /run/secrets/git-auth'
+    docker compose exec "$service" sh -c 'test ! -e /run/secrets/git-auth && test ! -e /run/secrets/mcp-auth'
 done
 docker compose exec opencode sh -c 'command -v node npm npx python python3 uv uvx opencode'
 docker compose exec opencode sh -c 'python3 --version && python --version && python3 -m venv --help >/dev/null'
+
+# MCP proxy route is reachable from the client container (HTTP status from upstream/proxy).
+docker compose exec opencode sh -c "curl -sS -o /dev/null -w '%{http_code}\\n' http://kleidophoros:8080/mcp/github"
 ```
 
 ## Runtime image
@@ -99,7 +126,33 @@ The image provides a generic OpenCode runtime, not a fixed MCP/plugin bundle.
 
 ## MCP servers and plugins
 
-Specific MCP servers and plugins are defined by OpenCode configuration, not by the image. Local MCP servers can be started with standard OpenCode local MCP configuration using `uvx` or `npx`. Package downloads happen on demand and use writable caches under `/home/node` in the `opencode-home` volume; no writes to system directories are required.
+Specific MCP servers and plugins are defined by OpenCode configuration, not by the image.
+
+### Remote MCP through Kleidophoros
+
+Kleidophoros can proxy remote MCP Streamable HTTP servers and inject upstream credentials. The MCP client config in OpenCode points to the local proxy route and does not contain the upstream token. Disable OAuth for proxy-injected routes.
+
+Example (`config/opencode/opencode.jsonc`, remote GitHub MCP through the local proxy):
+
+```jsonc
+{
+  "mcp": {
+    "servers": {
+      "github": {
+        "type": "remote",
+        "url": "http://kleidophoros:8080/mcp/github",
+        "oauth": false
+      }
+    }
+  }
+}
+```
+
+The route name (`github`) must match the key in `config/mcp-auth.json`. Add or replace MCP servers by editing your own `mcp-auth.json`; this repository does not require a specific MCP server set.
+
+### Local MCP servers
+
+Local MCP servers can be started with standard OpenCode local MCP configuration using `uvx` or `npx`. Package downloads happen on demand and use writable caches under `/home/node` in the `opencode-home` volume; no writes to system directories are required.
 
 Examples (previously baked servers, run via `uvx`):
 
@@ -132,5 +185,5 @@ The compatible system Python is used when it satisfies package requirements, so 
 
 - `opencode` uses the published GHCR image (`ghcr.io/disafronov/opencode-runtime`). By default it follows `latest` (stable releases); set `OPENCODE_RUNTIME_VERSION` in `.env` to pin a specific stable or prerelease version. The Git proxy (`ghcr.io/disafronov/kleidophoros`) and code-server use pinned upstream image tags maintained by Dependabot. `opencode-runtime` is intentionally excluded from Dependabot docker-compose updates to avoid a release/update loop.
 - OpenCode has a separate home, no SSH client installed explicitly, read-only root, dropped capabilities and executable `/tmp`. code-server has its own home and a shared `/srv` workspace; no additional hardening is imposed on it. Do not share trusted credentials through the workspace.
-- The proxy does not publish a host port; any client able to reach it can use its Git permissions. `insteadOf` is routing convenience, not a security boundary. Direct egress is not blocked; Git branch restrictions belong at the upstream. Git Smart HTTP only; no REST API, Git LFS or arbitrary upstream routing.
+- The proxy does not publish a host port; any client able to reach it can use its configured Git and MCP permissions. `insteadOf` is routing convenience, not a security boundary. Direct egress is not blocked; Git branch restrictions belong at the upstream. Git support is Smart HTTP only; no REST API, Git LFS or arbitrary upstream routing. MCP support is limited to explicitly configured Streamable HTTP routes.
 - Docker is required for deployment and runtime verification. Image build is a developer/CI workflow (see `Dockerfile` and the GitHub Actions workflow). Do not print the actual secret or use `nginx -T` on a live instance when sharing diagnostic output.
