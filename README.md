@@ -23,15 +23,17 @@ unset git_user git_pat
 
 The resulting string is itself a secret. Use separate restricted PATs. Each entry must have a unique lowercase DNS hostname and a quoted Basic header, or an empty quoted value for an explicitly anonymous upstream. Unlisted hosts are not proxied. Remove the old `GIT_AUTH_CONFIG` from `.env` when migrating.
 
-The network-isolated `config-init` service reads the secret and the read-only templates in `templates/`, then generates Git and Nginx configuration in separate named volumes. Preserve the required substitution markers `@@URLS@@` and `@@LOCATIONS@@`, each exactly once. Credentials are not written to either generated file. Both Git clients mount the generated file directly at `/etc/gitconfig` using read-only volume subpath mounts. Only `config-init` and `git-proxy` receive the file-based secret. The standard Nginx master reads it as root; its root filesystem is read-only. Old local `config/gitconfig` and `config/git-proxy.conf` are no longer used.
+The network-isolated `config-init` service reads the secret and the read-only templates in `templates/`, then generates Git and Nginx configuration in separate named volumes. Preserve the required substitution markers `@@URLS@@` and `@@LOCATIONS@@`, each exactly once. Credentials are not written to either generated file. Both Git clients mount the generated file directly at `/etc/gitconfig` using read-only volume subpath mounts. Only `config-init` and `proxy` receive the file-based secret. The standard Nginx master reads it as root; its root filesystem is read-only. Old local `config/gitconfig` and `config/git-proxy.conf` are no longer used.
 
 ## Start and verify
+
+Git Smart HTTP is served internally at `http://proxy:8080/git/<hostname>/...`. Canonical Git remotes stay unchanged; system Git configuration rewrites supported upstream URLs automatically. When migrating from the former `git-proxy` service, stop the old stack with `docker compose down --remove-orphans` (without `-v`) and start the new stack to remove the old proxy and remount the generated Git configuration.
 
 ```sh
 docker compose config --quiet
 docker compose up -d --build
-docker compose exec git-proxy nginx -t
-docker compose exec git-proxy stat -c '%u:%g %a' /run/secrets/git-auth
+docker compose exec proxy nginx -t
+docker compose exec proxy stat -c '%u:%g %a' /run/secrets/git-auth
 ```
 
 For a rootful Docker Engine, use a private host secret (mode 0600). File-based Compose secrets retain host ownership and mode.
@@ -39,8 +41,8 @@ For a rootful Docker Engine, use a private host secret (mode 0600). File-based C
 After changing the secret or templates, stop the consumers and recreate the init service and consumers so both configurations are regenerated before they start:
 
 ```sh
-docker compose stop opencode code-server git-proxy
-docker compose up -d --force-recreate config-init git-proxy opencode code-server
+docker compose stop opencode code-server proxy
+docker compose up -d --force-recreate config-init proxy opencode code-server
 ```
 
 OpenCode: http://127.0.0.1:4096 (username `opencode`, password `OPENCODE_PASSWORD`). Native pairing/session tokens remain enabled. code-server: http://127.0.0.1:8080 (password `PASSWORD`). Both ports default to loopback; use TLS and appropriate external access controls for remote access.
