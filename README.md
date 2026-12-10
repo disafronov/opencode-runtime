@@ -16,6 +16,8 @@ The `config/opencode/` directory is read-only at runtime. Writable OpenCode runt
 
 Create `.env`, `.opencode.env` and `.code-server.env` from the corresponding examples (`.env.example`, `.opencode.env.example`, `.code-server.env.example`), merging existing values instead of overwriting them. Make them private (`chmod 600`). Set unique nonempty passwords in the two service files. Move the existing OpenCode-specific environment variables from `.env` into `.opencode.env`. Do not put Git PATs into either service env file.
 
+`.env` is used for Compose interpolation only (not passed into containers). `OPENCODE_RUNTIME_VERSION` controls the OpenCode image tag (default: `latest`, stable releases only). Set it to a specific version (for example `1.1.1`) to pin, or to a published prerelease tag when needed; clear or set back to `latest` to return to the default update flow.
+
 Local environment files and configuration secrets are ignored by Git and excluded from the build context.
 
 ## Git secret
@@ -117,13 +119,13 @@ The compatible system Python is used when it satisfies package requirements, so 
 
 ## Migration
 
-- Pull the published image and recreate services: `docker compose pull && docker compose up -d`.
+- Pull the published image and recreate services: `docker compose pull && docker compose up -d`. To roll back, set `OPENCODE_RUNTIME_VERSION` to a previous version and run `docker compose up -d`.
 - Update existing OpenCode configs that reference the old baked binary or `/opt/runtime/bin/codebase-memory-mcp` to a standard local MCP command (see examples above). Keep the existing `home` volume to preserve caches and OpenCode-installed plugins.
 - If OpenCode configuration changed, recreate the `opencode` service. Preserve `home` and `workspace` volumes; do not run `docker compose down -v`.
 
 ## Scope
 
-- `opencode` uses the published GHCR image (`ghcr.io/disafronov/opencode-runtime`) pinned to a specific version tag. The init job, code-server and Nginx also use pinned upstream image tags.
+- `opencode` uses the published GHCR image (`ghcr.io/disafronov/opencode-runtime`). By default it follows `latest` (stable releases); set `OPENCODE_RUNTIME_VERSION` in `.env` to pin a specific stable or prerelease version. The init job, code-server and Nginx use pinned upstream image tags maintained by Dependabot. `opencode-runtime` is intentionally excluded from Dependabot docker-compose updates to avoid a release/update loop.
 - OpenCode has a separate home, no SSH client installed explicitly, read-only root, dropped capabilities and executable `/tmp`. code-server has its own home and a shared `/srv` workspace; no additional hardening is imposed on it. Do not share trusted credentials through the workspace.
 - The proxy does not publish a host port; any client able to reach it can use its Git permissions. `insteadOf` is routing convenience, not a security boundary. Direct egress is not blocked; Git branch restrictions belong at the upstream. Git Smart HTTP only; no REST API, Git LFS or arbitrary upstream routing.
 - Docker is required for deployment and runtime verification. Image build is a developer/CI workflow (see `Dockerfile` and the GitHub Actions workflow). Do not print the actual secret or use `nginx -T` on a live instance when sharing diagnostic output.

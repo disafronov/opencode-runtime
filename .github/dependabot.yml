@@ -23,6 +23,8 @@ updates:
       interval: "daily"
     labels:
       - "dependencies"
+    ignore:
+      - dependency-name: "disafronov/opencode-runtime"
   - package-ecosystem: "npm"
     directory: "/"
     schedule:
