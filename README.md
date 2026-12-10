@@ -2,7 +2,7 @@
 
 Requires rootful Docker Engine 29.5 or newer (file subpath mount fix: https://github.com/moby/moby/issues/52546) and Docker Compose with volume.subpath support.
 
-Keep your existing OpenCode configuration files under `config/opencode/` (mounted read-only as `/home/node/.config/opencode` in the `opencode` service). Preserve the `workspace` and `opencode-*` named volumes (notably `opencode-data`, `opencode-state`, `opencode-cache`, `opencode-local`, `opencode-npm`, `opencode-uv-cache`); do not run `docker compose down -v` unless you intend to remove persisted runtime data.
+Keep your existing OpenCode configuration files under `config/opencode/` (mounted read-only as `/home/node/.config/opencode` in the `opencode` service). Preserve the `workspace` and `opencode-home` named volume (mounted at `/home/node`); do not run `docker compose down -v` unless you intend to remove persisted runtime data.
 
 ## OpenCode configuration
 
@@ -10,7 +10,7 @@ Place user OpenCode configuration files in `config/opencode/` (for example `open
 
 Migration from the previous layout: move `config/opencode.jsonc` and `config/dcp.jsonc` into `config/opencode/` (keep file contents unchanged; do not overwrite existing destination files). Do not move `config/git-auth.conf` or other component configs.
 
-The `config/opencode/` directory is read-only at runtime. Writable OpenCode runtime data is persisted in dedicated named volumes mounted under `/home/node` (for example `opencode-data` for XDG data/state-adjacent OpenCode data paths as configured, plus `opencode-cache`, `opencode-state`, `opencode-local`, `opencode-npm`, `opencode-uv-cache`), not in `config/opencode/`.
+The `config/opencode/` directory is read-only at runtime. Writable OpenCode runtime data is persisted in the `opencode-home` named volume mounted at `/home/node` (with `./config/opencode` bound read-only over `/home/node/.config/opencode`), not in the read-only config bind.
 
 ## Environment
 
@@ -97,7 +97,7 @@ The image provides a generic OpenCode runtime, not a fixed MCP/plugin bundle.
 
 ## MCP servers and plugins
 
-Specific MCP servers and plugins are defined by OpenCode configuration, not by the image. Local MCP servers can be started with standard OpenCode local MCP configuration using `uvx` or `npx`. Package downloads happen on demand and use writable caches in the mounted home-related volumes (for example `opencode-cache`, `opencode-local`, `opencode-uv-cache`); no writes to system directories are required.
+Specific MCP servers and plugins are defined by OpenCode configuration, not by the image. Local MCP servers can be started with standard OpenCode local MCP configuration using `uvx` or `npx`. Package downloads happen on demand and use writable caches under `/home/node` in the `opencode-home` volume; no writes to system directories are required.
 
 Examples (previously baked servers, run via `uvx`):
 
@@ -118,13 +118,13 @@ Examples (previously baked servers, run via `uvx`):
 }
 ```
 
-The compatible system Python is used when it satisfies package requirements, so no interpreter re-download is expected for compatible packages. If a package requires a different Python version, `uv` may download it into its standard user cache under the home-related volumes (for example `opencode-uv-cache`). On first cold start `uvx` downloads packages (and Codebase Memory MCP downloads its native binary); warm starts reuse caches.
+The compatible system Python is used when it satisfies package requirements, so no interpreter re-download is expected for compatible packages. If a package requires a different Python version, `uv` may download it into its standard user cache under `/home/node` in the `opencode-home` volume. On first cold start `uvx` downloads packages (and Codebase Memory MCP downloads its native binary); warm starts reuse caches.
 
 ## Migration
 
 - Pull the published image and recreate services: `docker compose pull && docker compose up -d`. To roll back, set `OPENCODE_RUNTIME_VERSION` to a previous version and run `docker compose up -d`.
 - Update existing OpenCode configs that reference the old baked binary or `/opt/runtime/bin/codebase-memory-mcp` to a standard local MCP command (see examples above). Preserve the named volumes listed above to keep caches, state, and local installs.
-- If OpenCode configuration changed, recreate the `opencode` service. Preserve `workspace` and the `opencode-*` volumes; do not run `docker compose down -v` unless you intend to discard persisted runtime data.
+- If OpenCode configuration changed, recreate the `opencode` service. Preserve `workspace` and the `opencode-home` volume; do not run `docker compose down -v` unless you intend to discard persisted runtime data.
 
 ## Scope
 
