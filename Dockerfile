@@ -48,11 +48,13 @@ RUN --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
     uv sync --locked --no-dev --no-install-project --python /usr/bin/python3
 
 RUN mkdir -p /home/node/.config/opencode \
-        /home/node/.npm \
-        /home/node/.cache/uv \
-        /home/node/.local && \
-    chown -R node:node /home/node && \
-    chown node:node /srv
+    /home/node/.local/share/opencode \
+    /home/node/.local/state/opencode \
+    /home/node/.cache/opencode \
+    /home/node/.npm \
+    /home/node/.cache/uv \
+    && chown -R node:node /home/node \
+    && chown node:node /srv
 
 VOLUME ["/home/node/.config/opencode","/home/node/.local/share/opencode","/home/node/.local/state/opencode","/home/node/.cache/opencode","/home/node/.local","/home/node/.npm","/home/node/.cache/uv"]
 
