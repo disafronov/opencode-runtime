@@ -30,10 +30,13 @@ ENV PATH="/home/node/bin:/home/node/.local/bin:/opt/runtime/venv/bin:/opt/runtim
 WORKDIR /opt/runtime
 
 # Install npm dependencies from manifests/lockfile (kept extensible for future deps).
+# Postinstall selects the platform binary; remove unused platform packages in the same layer.
 RUN --mount=type=bind,source=package.json,target=package.json \
     --mount=type=bind,source=package-lock.json,target=package-lock.json \
     --mount=type=cache,target=/root/.npm \
-    npm ci --omit=dev
+    npm ci --omit=dev && \
+    find node_modules/@opencode -mindepth 1 -maxdepth 1 -type d -name 'cli-*' -exec rm -rf {} + && \
+    check_home="$(mktemp -d)" && HOME="$check_home" opencode --version && rm -rf "$check_home"
 
 # Install Python dependencies from manifests/lockfile into /opt/runtime/venv.
 # Uses the system Python; works even when the dependency list is empty.
