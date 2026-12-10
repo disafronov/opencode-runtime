@@ -50,7 +50,7 @@ services:
     working_dir: /srv
 
     ports:
-      - "${CODE_SERVER_BIND_ADDRESS:-127.0.0.1}:${CODE_SERVER_PORT:-8080}:8080"
+      - "${CODE_SERVER_BIND_ADDRESS:-127.0.0.1}:${CODE_SERVER_PORT:-4095}:8080"
 
     env_file:
       - .code-server.env
