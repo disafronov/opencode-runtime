@@ -1,6 +1,6 @@
 services:
   opencode:
-    image: ghcr.io/disafronov/opencode-runtime:${OPENCODE_RUNTIME_VERSION:-latest}
+    image: ghcr.io/disafronov/opencode-runtime:1.0.0
     restart: always
     init: true
     read_only: true
@@ -73,7 +73,7 @@ services:
         condition: service_started
 
   config-init:
-    image: python:3.13-slim
+    image: python:3.13.18-slim
     restart: "no"
     read_only: true
     network_mode: none
@@ -102,7 +102,7 @@ services:
       - git-auth
 
   proxy:
-    image: nginx:stable-trixie
+    image: nginx:1.30.9-trixie
     restart: always
     read_only: true
     security_opt:
