@@ -19,14 +19,8 @@ services:
       - home:/home/node
       - workspace:/srv
       - type: bind
-        source: ./config/opencode.jsonc
-        target: /home/node/.config/opencode/opencode.jsonc
-        read_only: true
-        bind:
-          create_host_path: false
-      - type: bind
-        source: ./config/dcp.jsonc
-        target: /home/node/.config/opencode/dcp.jsonc
+        source: ./config/opencode
+        target: /home/node/.config/opencode
         read_only: true
         bind:
           create_host_path: false
