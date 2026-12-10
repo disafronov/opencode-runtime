@@ -30,18 +30,22 @@ services:
         read_only: true
         bind:
           create_host_path: false
-      - type: bind
-        source: ./config/gitconfig
+      - type: volume
+        source: git-config
         target: /etc/gitconfig
         read_only: true
-        bind:
-          create_host_path: false
+        volume:
+          subpath: gitconfig
+          nocopy: true
 
     tmpfs:
       - /tmp:rw,exec,nosuid,nodev,mode=1777
 
     depends_on:
-      - git-proxy
+      config-init:
+        condition: service_completed_successfully
+      git-proxy:
+        condition: service_started
 
   code-server:
     image: codercom/code-server:4.149.1
@@ -57,44 +61,82 @@ services:
     volumes:
       - code-server-home:/home/coder
       - workspace:/srv
-      - type: bind
-        source: ./config/gitconfig
+      - type: volume
+        source: git-config
         target: /etc/gitconfig
+        read_only: true
+        volume:
+          subpath: gitconfig
+          nocopy: true
+
+    depends_on:
+      config-init:
+        condition: service_completed_successfully
+      git-proxy:
+        condition: service_started
+
+  config-init:
+    image: python:3.13-slim
+    restart: "no"
+    read_only: true
+    network_mode: none
+    security_opt:
+      - no-new-privileges:true
+
+    command: ["python", "/scripts/generate-config.py"]
+
+    volumes:
+      - type: bind
+        source: ./scripts
+        target: /scripts
         read_only: true
         bind:
           create_host_path: false
+      - type: bind
+        source: ./templates
+        target: /templates
+        read_only: true
+        bind:
+          create_host_path: false
+      - git-config:/out/git
+      - nginx-config:/out/nginx
 
-    depends_on:
-      - git-proxy
+    secrets:
+      - git-auth
 
   git-proxy:
-    image: nginx/nginx-unprivileged:stable-trixie
+    image: nginx:stable-trixie
     restart: unless-stopped
+    read_only: true
     security_opt:
       - no-new-privileges:true
 
     volumes:
-      - type: bind
-        source: ./config/git-proxy.conf
-        target: /etc/nginx/conf.d/default.conf
+      - type: volume
+        source: nginx-config
+        target: /etc/nginx/conf.d
         read_only: true
-        bind:
-          create_host_path: false
+        volume:
+          nocopy: true
 
     secrets:
-      - source: git-auth
-        uid: "101"
-        gid: "101"
-        mode: 0400
+      - git-auth
 
     tmpfs:
-      - /tmp:mode=1777
+      - /var/cache/nginx
+      - /var/run
+
+    depends_on:
+      config-init:
+        condition: service_completed_successfully
 
 secrets:
   git-auth:
-    environment: GIT_AUTH_CONFIG
+    file: ./config/git-auth.conf
 
 volumes:
   home:
   workspace:
   code-server-home:
+  git-config:
+  nginx-config:
