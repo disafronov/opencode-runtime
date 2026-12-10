@@ -47,6 +47,9 @@ services:
       proxy:
         condition: service_started
 
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
   code-server:
     image: codercom/code-server:4.149.1
     restart: unless-stopped
