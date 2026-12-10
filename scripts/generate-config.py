@@ -3,7 +3,7 @@ from pathlib import Path
 
 AUTH = Path('/run/secrets/git-auth')
 GIT_TEMPLATE = Path('/templates/gitconfig.template')
-NGINX_TEMPLATE = Path('/templates/git-proxy.conf.template')
+NGINX_TEMPLATE = Path('/templates/proxy.conf.template')
 GIT_CONFIG = Path('/out/git/gitconfig')
 NGINX_CONFIG = Path('/out/nginx/default.conf')
 
@@ -39,7 +39,7 @@ def read_hosts(path):
 
 
 def git_entry(host):
-    return f'''[url "http://git-proxy:8080/{host}/"]
+    return f'''[url "http://proxy:8080/git/{host}/"]
     insteadOf = https://{host}/
     insteadOf = git@{host}:
     insteadOf = ssh://git@{host}/'''
@@ -47,11 +47,11 @@ def git_entry(host):
 
 def nginx_entry(host):
     escaped = host.replace('.', r'\.')
-    return f'''    location ~ ^/{escaped}/(?:[A-Za-z0-9_.-]+/)+[A-Za-z0-9_.-]+/(info/refs|git-upload-pack|git-receive-pack)$ {{
+    return f'''    location ~ ^/git/{escaped}/(?:[A-Za-z0-9_.-]+/)+[A-Za-z0-9_.-]+/(info/refs|git-upload-pack|git-receive-pack)$ {{
         set $git_host {host};
-        rewrite ^/{escaped}(/.*)$ $1 break;
+        rewrite ^/git/{escaped}(/.*)$ $1 break;
         proxy_pass https://{host};
-        proxy_redirect https://{host}/ /{host}/;
+        proxy_redirect https://{host}/ /git/{host}/;
     }}'''
 
 
