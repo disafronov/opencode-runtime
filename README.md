@@ -44,6 +44,8 @@ unset git_user git_pat
 
 Use separate restricted PATs. Each entry must have a unique lowercase DNS hostname and either a quoted `Basic ...` header or an empty quoted value for an explicitly anonymous upstream. Unlisted hosts are not proxied.
 
+Kleidophoros 2.0.1 treats a missing, empty, or whitespace-only `git-auth` file as "Git not configured". A non-empty valid configuration enables Git; a non-empty invalid configuration is an explicit startup error. This Compose file mounts `git-auth` as a file-based secret, so the source file must exist; to disable Git declaratively, keep `config/git-auth.conf` present but empty (or whitespace-only).
+
 Migration from the old `GIT_AUTH_CONFIG` mechanism: move entries into `config/git-auth.conf` in this format, remove `GIT_AUTH_CONFIG` from `.env`, and keep the secret file private (`chmod 600`).
 
 ## MCP secret
@@ -65,15 +67,15 @@ The example shows the official GitHub MCP endpoint with a Bearer PAT. Replace it
 
 You can use the same GitHub PAT for Git and GitHub MCP. The formats differ: Git uses a `Basic` value in `config/git-auth.conf` (Base64 of `username:PAT`), while GitHub MCP uses a `Bearer` token in `config/mcp-auth.json`. Keep the PAT restricted and do not put it into `.opencode.env`, `.code-server.env`, or OpenCode config.
 
-Kleidophoros 2.0.0 supports Git-only mode when the `mcp-auth` secret is absent, and MCP-only or combined mode when secrets are present. Invalid provided configuration is an error (including an empty file or an empty JSON object). Because this repository's Compose configuration mounts `mcp-auth` like `git-auth`, provide a valid `config/mcp-auth.json` before starting the stack.
+Kleidophoros 2.0.1 treats a missing, empty, or whitespace-only `mcp-auth` file as "MCP not configured". A non-empty valid configuration enables MCP; a non-empty invalid configuration is an explicit startup error. This Compose file mounts `mcp-auth` as a file-based secret, so the source file must exist; to disable MCP declaratively, keep `config/mcp-auth.json` present but empty (or whitespace-only).
 
-The `kleidophoros` service runs the published Kleidophoros image. At container startup it reads mounted secrets (`/run/secrets/git-auth` and, when present, `/run/secrets/mcp-auth`) and generates `/srv/gitconfig` (Git `insteadOf` rewrites) and Nginx config. The existing `git-config` volume is mounted at `/srv`; `opencode` and `code-server` mount the generated file read-only at `/etc/gitconfig` via a volume subpath. The proxy root filesystem is read-only; `/run` and `/var/cache/nginx` are tmpfs. No separate init container is used.
+The `kleidophoros` service runs the published Kleidophoros image. At container startup it reads mounted secrets (`/run/secrets/git-auth` and `/run/secrets/mcp-auth`) and generates `/srv/gitconfig` (Git `insteadOf` rewrites) and Nginx config. An empty or whitespace-only secret file disables the corresponding functionality. If both are disabled, Kleidophoros starts in a safe no-op mode (healthcheck works, no Git/MCP routes). The existing `git-config` volume is mounted at `/srv`; `opencode` and `code-server` mount the generated file read-only at `/etc/gitconfig` via a volume subpath. The proxy root filesystem is read-only; `/run` and `/var/cache/nginx` are tmpfs. No separate init container is used.
 
 ## Start and verify
 
 When upgrading from the former `proxy` service, run `docker compose up -d --remove-orphans --force-recreate` to remove the old container and refresh client Git configuration. Preserve the existing named volumes.
 
-For existing deployments, create `config/mcp-auth.json` from `config/mcp-auth.json.example` and make it private (`chmod 600 config/mcp-auth.json`) before recreating services. This preserves the existing named volumes and runtime data; do not run `docker compose down -v` unless you intend to discard persisted runtime data.
+For existing deployments, ensure `config/mcp-auth.json` exists before recreating services (Docker Compose file secrets require the source file). To keep MCP disabled, create an empty `config/mcp-auth.json` (`touch config/mcp-auth.json && chmod 600 config/mcp-auth.json`); to enable MCP, create it from `config/mcp-auth.json.example` and fill in your configuration. This preserves the existing named volumes and runtime data; do not run `docker compose down -v` unless you intend to discard persisted runtime data.
 
 Git Smart HTTP is served internally at `http://kleidophoros:8080/git/<hostname>/...`. Canonical Git remotes stay unchanged; system Git configuration rewrites supported upstream URLs automatically.
 
