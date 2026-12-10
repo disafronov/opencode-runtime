@@ -2,7 +2,15 @@
 
 Requires rootful Docker Engine 29.5 or newer (file subpath mount fix: https://github.com/moby/moby/issues/52546) and Docker Compose with volume.subpath support.
 
-Keep your existing `config/opencode.jsonc` and `config/dcp.jsonc`. Preserve the `home` and `workspace` volumes; do not run `docker compose down -v`.
+Keep your existing OpenCode configuration files under `config/opencode/` (mounted read-only as `/home/node/.config/opencode` in the `opencode` service). Preserve the `home` and `workspace` volumes; do not run `docker compose down -v`.
+
+## OpenCode configuration
+
+Place user OpenCode configuration files in `config/opencode/` (for example `opencode.jsonc`, `dcp.jsonc`, agent/skill/plugin config files and directories). The whole directory is bind-mounted read-only into the container, so adding new config files does not require new Compose mounts.
+
+Migration from the previous layout: move `config/opencode.jsonc` and `config/dcp.jsonc` into `config/opencode/` (keep file contents unchanged; do not overwrite existing destination files). Do not move `config/git-auth.conf` or other component configs.
+
+The `config/opencode/` directory is read-only at runtime. Writable OpenCode runtime data (cache, installed npm plugins, sessions, user tooling) stays in the existing `home` volume (`/home/node`), not in `config/opencode/`.
 
 ## Environment
 
