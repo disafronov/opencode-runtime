@@ -47,16 +47,11 @@ RUN --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
     UV_PROJECT_ENVIRONMENT=/opt/runtime/venv \
     uv sync --locked --no-dev --no-install-project --python /usr/bin/python3
 
-RUN mkdir -p /home/node/.config/opencode \
-    /home/node/.local/share/opencode \
-    /home/node/.local/state/opencode \
-    /home/node/.cache/opencode \
-    /home/node/.npm \
-    /home/node/.cache/uv \
-    && chown -R node:node /home/node \
-    && chown node:node /srv
+RUN mkdir -p /home/node/.config/opencode && \
+    chown -R node:node /home/node && \
+    chown node:node /srv
 
-VOLUME ["/home/node/.config/opencode","/home/node/.local/share/opencode","/home/node/.local/state/opencode","/home/node/.cache/opencode","/home/node/.local","/home/node/.npm","/home/node/.cache/uv"]
+VOLUME ["/home/node"]
 
 ENV NPM_CONFIG_PREFIX=/home/node/.local
 
