@@ -1,9 +1,3 @@
-*.env
-*.env.*
-!*.env.example
 node_modules/
 .venv/
 __pycache__/
-/config/*
-!/config/git-auth.conf.example
-!/config/mcp-auth.json.example
