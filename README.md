@@ -61,3 +61,6 @@ Example local MCP servers:
 
 When a package requires a different Python version than the one bundled in the
 image, `uv` may download it into its user cache under `/home/node`.
+
+<!-- refactor: deps -->
+
