@@ -3,6 +3,6 @@
   "version": "2.1.7",
   "private": true,
   "dependencies": {
-    "@opencode/cli": "2.6.6"
+    "@opencode/cli": "2.6.7"
   }
 }
